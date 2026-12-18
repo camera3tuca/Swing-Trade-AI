@@ -136,14 +136,19 @@ jobs:
       # ETAPA 6: Copiar ícone oficial do app para o projeto Android
       # ------------------------------------------------------------------------
       - name: 7. Aplicar ícone oficial do Swing Trade AI no Android
-        run: |
-          if [ -f "public/pwa-192x192.png" ]; then
-            for dir in android/app/src/main/res/mipmap-*; do
-              cp public/pwa-192x192.png "$dir/ic_launcher.png" || true
-              cp public/pwa-192x192.png "$dir/ic_launcher_round.png" || true
-              cp public/pwa-192x192.png "$dir/ic_launcher_foreground.png" || true
-            done
-          fi
+  run: |
+    if [ -f "public/pwa-192x192.png" ]; then
+      for dir in android/app/src/main/res/mipmap-*; do
+        # Pula a pasta de ícone adaptativo (anydpi-v26) que usa XML
+        if [[ "$dir" == *"anydpi-v26"* ]]; then
+          continue
+        fi
+        cp public/pwa-192x192.png "$dir/ic_launcher.png" || true
+        cp public/pwa-192x192.png "$dir/ic_launcher_round.png" || true
+        cp public/pwa-192x192.png "$dir/ic_launcher_foreground.png" || true
+      done
+    fi
+  
 
       # ------------------------------------------------------------------------
       # ETAPA 7: Compilar o Android App Bundle (.aab) via Gradle
