@@ -19,9 +19,9 @@ on:
         required: true
         default: '2.0.0'
       version_code:
-        description: 'Número inteiro da versão (SEMPRE maior que o último enviado no Play Console)'
+        description: 'Número inteiro da versão (SEMPRE maior que o último enviado no Play Console, ex: 10001)'
         required: true
-        default: '10'
+        default: '10001'
       api_url:
         description: 'URL do backend em produção (para cotações, IA e validação de assinatura)'
         required: false
@@ -86,10 +86,10 @@ jobs:
       # ETAPA 5: Injetar a biblioteca Google Play Billing v7 + Ponte Java
       # É ESTA ETAPA que faz o Google Play Console destravar a aba "Assinaturas"!
       # ------------------------------------------------------------------------
-      - name: 6. Injetar Google Play Billing 7.1.1, Permissão BILLING e Versão
+      - name: 6. Injetar Google Play Billing 8.0.0, API 36, Permissão BILLING e Versão
         env:
           VERSION_NAME: ${{ github.event.inputs.version_name || '2.0.0' }}
-          VERSION_CODE: ${{ github.event.inputs.version_code || '10' }}
+          VERSION_CODE: ${{ github.event.inputs.version_code || '10001' }}
         run: |
           python3 - << 'PYEOF'
           import os, re, shutil
@@ -112,34 +112,45 @@ jobs:
               with open(manifest_path, "w", encoding="utf-8") as f:
                   f.write(manifest)
 
-          # 3) Atualizar minSdkVersion para 24 (exigido pela Proteção Automática do Google Play)
+          # 3) Atualizar minSdkVersion=24, compileSdkVersion=36 e targetSdkVersion=36 (exigidos pelo Google Play)
           variables_gradle_path = "android/variables.gradle"
           if os.path.exists(variables_gradle_path):
               with open(variables_gradle_path, "r", encoding="utf-8") as f:
                   vars_gradle = f.read()
               vars_gradle = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', vars_gradle)
+              vars_gradle = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', vars_gradle)
+              vars_gradle = re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', vars_gradle)
               with open(variables_gradle_path, "w", encoding="utf-8") as f:
                   f.write(vars_gradle)
 
-          # 4) Adicionar dependência com.android.billingclient:billing:7.1.1 e atualizar versionCode/versionName
+          gradle_props_path = "android/gradle.properties"
+          if os.path.exists(gradle_props_path):
+              with open(gradle_props_path, "r", encoding="utf-8") as f:
+                  props = f.read()
+              if "android.suppressUnsupportedCompileSdk" not in props:
+                  props += "\nandroid.suppressUnsupportedCompileSdk=36\n"
+                  with open(gradle_props_path, "w", encoding="utf-8") as f:
+                      f.write(props)
+
+          # 4) Adicionar dependência com.android.billingclient:billing:8.0.0 e atualizar versionCode/versionName
           gradle_path = "android/app/build.gradle"
           with open(gradle_path, "r", encoding="utf-8") as f:
               gradle = f.read()
 
-          version_code = os.environ.get("VERSION_CODE", "10")
+          version_code = os.environ.get("VERSION_CODE", "10001")
           version_name = os.environ.get("VERSION_NAME", "2.0.0")
           gradle = re.sub(r'versionCode\s+\d+', f'versionCode {version_code}', gradle)
           gradle = re.sub(r'versionName\s+"[^"]+"', f'versionName "{version_name}"', gradle)
           gradle = re.sub(r'minSdkVersion\s+\d+', 'minSdkVersion 24', gradle)
 
-          billing_dep = '    implementation "com.android.billingclient:billing:7.1.1"'
+          billing_dep = '    implementation "com.android.billingclient:billing:8.0.0"'
           if "com.android.billingclient:billing" not in gradle:
               gradle = gradle.replace("dependencies {", f"dependencies {{\n{billing_dep}", 1)
 
           with open(gradle_path, "w", encoding="utf-8") as f:
               f.write(gradle)
 
-          print(f"Billing Library 7.1.1 + minSdkVersion 24 injetados! versionCode={version_code}, versionName={version_name}")
+          print(f"Billing Library 8.0.0 + API 36 + minSdkVersion 24 injetados! versionCode={version_code}, versionName={version_name}")
           PYEOF
 
       # ------------------------------------------------------------------------
@@ -203,6 +214,6 @@ jobs:
       - name: 10. Disponibilizar .aab pronto para download (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: swing-trade-ai-v${{ github.event.inputs.version_name || '2.0.0' }}-code${{ github.event.inputs.version_code || '10' }}-aab
+          name: swing-trade-ai-v${{ github.event.inputs.version_name || '2.0.0' }}-code${{ github.event.inputs.version_code || '10001' }}-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30

@@ -15,6 +15,7 @@ import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryProductDetailsResult;
 import com.android.billingclient.api.QueryPurchasesParams;
 
 import org.json.JSONArray;
@@ -100,15 +101,18 @@ public class SwingTradeBillingBridge implements PurchasesUpdatedListener {
                 .setProductList(productList)
                 .build();
 
-        billingClient.queryProductDetailsAsync(params, (billingResult, productDetailsList) -> {
-            if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && productDetailsList != null) {
-                for (ProductDetails details : productDetailsList) {
-                    productDetailsMap.put(details.getProductId(), details);
-                    List<ProductDetails.SubscriptionOfferDetails> offers = details.getSubscriptionOfferDetails();
-                    if (offers != null && !offers.isEmpty()) {
-                        List<ProductDetails.PricingPhase> phases = offers.get(0).getPricingPhases().getPricingPhaseList();
-                        if (!phases.isEmpty()) {
-                            formattedPrices.put(details.getProductId(), phases.get(0).getFormattedPrice());
+        billingClient.queryProductDetailsAsync(params, (billingResult, queryProductDetailsResult) -> {
+            if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && queryProductDetailsResult != null) {
+                List<ProductDetails> productDetailsList = queryProductDetailsResult.getProductDetailsList();
+                if (productDetailsList != null) {
+                    for (ProductDetails details : productDetailsList) {
+                        productDetailsMap.put(details.getProductId(), details);
+                        List<ProductDetails.SubscriptionOfferDetails> offers = details.getSubscriptionOfferDetails();
+                        if (offers != null && !offers.isEmpty()) {
+                            List<ProductDetails.PricingPhase> phases = offers.get(0).getPricingPhases().getPricingPhaseList();
+                            if (!phases.isEmpty()) {
+                                formattedPrices.put(details.getProductId(), phases.get(0).getFormattedPrice());
+                            }
                         }
                     }
                 }
