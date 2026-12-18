@@ -1,0 +1,59 @@
+{
+  "name": "Swing Trade AI - Real-Time Screener & Technical Terminal",
+  "short_name": "Swing Trade AI",
+  "description": "Institutional-grade technical analysis terminal, real-time swing trade screener, and artificial intelligence engine by ScienceBit.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0F19",
+  "theme_color": "#0B0F19",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/play-store-screenshot-1-screener.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Radar de Quedas e Screener Quantitativo"
+    },
+    {
+      "src": "/play-store-screenshot-2-chart.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Terminal Candlestick e Confluência Técnica"
+    },
+    {
+      "src": "/play-store-screenshot-3-ai-trade.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Diagnóstico de IA, Alvos e Gestão de Risco"
+    }
+  ],
+  "categories": [
+    "finance",
+    "business",
+    "productivity"
+  ]
+}

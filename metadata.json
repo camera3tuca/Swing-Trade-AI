@@ -1,0 +1,6 @@
+{
+  "name": "Swing Trade AI",
+  "description": "Terminal de análise técnica da bolsa de valores com IA em tempo real e rastreador de swing trade, desenvolvido por ScienceBit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

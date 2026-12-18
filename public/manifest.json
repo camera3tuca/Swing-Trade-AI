@@ -1,0 +1,63 @@
+{
+  "id": "/",
+  "name": "Swing Trade AI • Quantitative Terminal",
+  "short_name": "Swing Trade",
+  "description": "Institutional quantitative intelligence, candlestick technical terminal, sector screener, and real-time market data.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#020617",
+  "background_color": "#020617",
+  "lang": "en",
+  "categories": ["finance", "business", "productivity"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/sciencebit-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/play-store-screenshot-1-screener.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Radar de Quedas e Screener Quantitativo"
+    },
+    {
+      "src": "/play-store-screenshot-2-chart.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Terminal Candlestick e Confluência Técnica"
+    },
+    {
+      "src": "/play-store-screenshot-3-ai-trade.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Diagnóstico de IA, Alvos e Gestão de Risco"
+    }
+  ]
+}
