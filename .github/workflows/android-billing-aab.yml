@@ -60,7 +60,7 @@ jobs:
         env:
           VITE_API_URL: ${{ github.event.inputs.api_url || 'https://ais-pre-gfm2qvgrpsovvopm7lf3tc-45073816214.us-west2.run.app' }}
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
 
       # ------------------------------------------------------------------------
