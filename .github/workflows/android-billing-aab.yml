@@ -1,0 +1,195 @@
+# ==============================================================================
+# WORKFLOW DIDÁTICO — SWING TRADE AI (ScienceBit)
+# Compila o Android App Bundle (.aab) COM Google Play Billing (Bronze/Prata/Ouro)
+#
+# POR QUE ESTE WORKFLOW EXISTE?
+# O Google Play Console só libera a tela "Assinaturas" depois que você faz upload
+# de um .aab que contenha a biblioteca oficial `com.android.billingclient:billing`
+# e a permissão `com.android.vending.BILLING`.
+# ==============================================================================
+
+name: Build Android AAB com Assinaturas (Play Billing)
+
+on:
+  # Permite rodar manualmente clicando no botão "Run workflow" na aba Actions do GitHub
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Versão visível na Play Store (ex: 2.0.0)'
+        required: true
+        default: '2.0.0'
+      version_code:
+        description: 'Número inteiro da versão (SEMPRE maior que o último enviado no Play Console)'
+        required: true
+        default: '10'
+      api_url:
+        description: 'URL do backend em produção (para cotações, IA e validação de assinatura)'
+        required: false
+        default: 'https://ais-pre-gfm2qvgrpsovvopm7lf3tc-45073816214.us-west2.run.app'
+
+jobs:
+  build-aab:
+    name: Compilar Android App Bundle (.aab)
+    runs-on: ubuntu-latest
+
+    steps:
+      # ------------------------------------------------------------------------
+      # ETAPA 1: Baixar o código do seu repositório GitHub
+      # ------------------------------------------------------------------------
+      - name: 1. Baixar código do repositório
+        uses: actions/checkout@v4
+
+      # ------------------------------------------------------------------------
+      # ETAPA 2: Preparar Node.js 20 e Java 21 (JDK exigido pelo Android Gradle)
+      # ------------------------------------------------------------------------
+      - name: 2. Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 3. Configurar Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      # ------------------------------------------------------------------------
+      # ETAPA 3: Instalar dependências e gerar o build web (pasta dist/)
+      # ------------------------------------------------------------------------
+      - name: 4. Instalar pacotes npm e compilar app React/Vite
+        env:
+          VITE_API_URL: ${{ github.event.inputs.api_url || 'https://ais-pre-gfm2qvgrpsovvopm7lf3tc-45073816214.us-west2.run.app' }}
+        run: |
+          npm install
+          npm run build
+
+      # ------------------------------------------------------------------------
+      # ETAPA 4: Criar o projeto Android nativo usando Capacitor
+      # ------------------------------------------------------------------------
+      - name: 5. Gerar projeto Android (com.sciencebit.swingtradeai) com Capacitor
+        run: |
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.sciencebit.swingtradeai",
+            "appName": "Swing Trade AI",
+            "webDir": "dist",
+            "android": {
+              "allowMixedContent": false
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      # ------------------------------------------------------------------------
+      # ETAPA 5: Injetar a biblioteca Google Play Billing v7 + Ponte Java
+      # É ESTA ETAPA que faz o Google Play Console destravar a aba "Assinaturas"!
+      # ------------------------------------------------------------------------
+      - name: 6. Injetar Google Play Billing 7.1.1, Permissão BILLING e Versão
+        env:
+          VERSION_NAME: ${{ github.event.inputs.version_name || '2.0.0' }}
+          VERSION_CODE: ${{ github.event.inputs.version_code || '10' }}
+        run: |
+          python3 - << 'PYEOF'
+          import os, re, shutil
+
+          # 1) Copiar MainActivity.java e SwingTradeBillingBridge.java
+          java_dir = "android/app/src/main/java/com/sciencebit/swingtradeai"
+          os.makedirs(java_dir, exist_ok=True)
+          shutil.copy("android-billing/MainActivity.java", os.path.join(java_dir, "MainActivity.java"))
+          shutil.copy("android-billing/SwingTradeBillingBridge.java", os.path.join(java_dir, "SwingTradeBillingBridge.java"))
+
+          # 2) Adicionar permissão com.android.vending.BILLING no AndroidManifest.xml
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              manifest = f.read()
+          if "com.android.vending.BILLING" not in manifest:
+              manifest = manifest.replace(
+                  "<uses-permission android:name=\"android.permission.INTERNET\" />",
+                  "<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"com.android.vending.BILLING\" />"
+              )
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(manifest)
+
+          # 3) Adicionar dependência com.android.billingclient:billing:7.1.1 e atualizar versionCode/versionName
+          gradle_path = "android/app/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              gradle = f.read()
+
+          version_code = os.environ.get("VERSION_CODE", "10")
+          version_name = os.environ.get("VERSION_NAME", "2.0.0")
+          gradle = re.sub(r'versionCode\s+\d+', f'versionCode {version_code}', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', f'versionName "{version_name}"', gradle)
+
+          billing_dep = '    implementation "com.android.billingclient:billing:7.1.1"'
+          if "com.android.billingclient:billing" not in gradle:
+              gradle = gradle.replace("dependencies {", f"dependencies {{\n{billing_dep}", 1)
+
+          with open(gradle_path, "w", encoding="utf-8") as f:
+              f.write(gradle)
+
+          print(f"Billing Library 7.1.1 injetada! versionCode={version_code}, versionName={version_name}")
+          PYEOF
+
+      # ------------------------------------------------------------------------
+      # ETAPA 6: Copiar ícone oficial do app para o projeto Android
+      # ------------------------------------------------------------------------
+      - name: 7. Aplicar ícone oficial do Swing Trade AI no Android
+        run: |
+          if [ -f "public/pwa-192x192.png" ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              cp public/pwa-192x192.png "$dir/ic_launcher.png" || true
+              cp public/pwa-192x192.png "$dir/ic_launcher_round.png" || true
+              cp public/pwa-192x192.png "$dir/ic_launcher_foreground.png" || true
+            done
+          fi
+
+      # ------------------------------------------------------------------------
+      # ETAPA 7: Compilar o Android App Bundle (.aab) via Gradle
+      # ------------------------------------------------------------------------
+      - name: 8. Compilar app-release.aab com Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease
+
+      # ------------------------------------------------------------------------
+      # ETAPA 8: Assinar o .aab usando os Secrets do GitHub (se configurados)
+      # ------------------------------------------------------------------------
+      - name: 9. Assinar o .aab com a chave de upload da Play Store
+        id: sign_aab
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          AAB_PATH="android/app/build/outputs/bundle/release/app-release.aab"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > upload-keystore.jks
+            jarsigner -verbose \
+              -sigalg SHA256withRSA \
+              -digestalg SHA-256 \
+              -keystore upload-keystore.jks \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" \
+              "$AAB_PATH" \
+              "$KEY_ALIAS"
+            rm -f upload-keystore.jks
+            echo "AAB assinado com sucesso para envio ao Google Play Console!"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Secrets da Keystore ainda não configurados (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). O .aab gerado está SEM assinatura (apenas para aprendizado/teste do build)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ------------------------------------------------------------------------
+      # ETAPA 9: Disponibilizar o .aab para download na página da Action
+      # ------------------------------------------------------------------------
+      - name: 10. Disponibilizar .aab pronto para download (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: swing-trade-ai-v${{ github.event.inputs.version_name || '2.0.0' }}-code${{ github.event.inputs.version_code || '10' }}-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30

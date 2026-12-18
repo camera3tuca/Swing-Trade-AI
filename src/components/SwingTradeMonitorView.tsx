@@ -32,7 +32,16 @@ import {
   PieChart,
   ShieldAlert,
   AlertTriangle,
+  Lock,
+  Crown,
 } from 'lucide-react';
+import {
+  SubscriptionTierId,
+  SUBSCRIPTION_PLANS,
+  isSymbolUnlocked,
+  getRequiredTierForSymbol,
+  getUnlockedAssetCount,
+} from '../config/subscriptions';
 import { ScienceBitLogo } from './ScienceBitLogo';
 import { AssetLogo } from './AssetLogo';
 import {
@@ -54,6 +63,8 @@ interface SwingTradeMonitorViewProps {
   currentSymbol: string;
   onSelectStock: (symbol: string) => void;
   onOpenRiskDisclaimer?: () => void;
+  subscriptionTier?: SubscriptionTierId;
+  onOpenPlans?: () => void;
 }
 
 const STORAGE_KEY = 'user_swing_trade_watchlist_us_v2';
@@ -66,6 +77,8 @@ export const SwingTradeMonitorView: React.FC<SwingTradeMonitorViewProps> = ({
   currentSymbol,
   onSelectStock,
   onOpenRiskDisclaimer,
+  subscriptionTier = 'free',
+  onOpenPlans,
 }) => {
   const { t, language } = useLanguage();
   const isPt = language === 'pt';
@@ -449,6 +462,40 @@ export const SwingTradeMonitorView: React.FC<SwingTradeMonitorViewProps> = ({
 
       {/* Universe Mode Switcher Bar */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3.5 shadow-lg">
+        {/* Subscription Asset Allowance Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-slate-300">
+            <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              {isPt ? 'Plano atual:' : 'Current plan:'}{' '}
+              <strong className="text-white">
+                {isPt ? SUBSCRIPTION_PLANS[subscriptionTier].namePt : SUBSCRIPTION_PLANS[subscriptionTier].nameEn}
+              </strong>
+            </span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="font-mono tabular-nums text-emerald-300 font-semibold">
+              {getUnlockedAssetCount(subscriptionTier, curatedList.length)} / {curatedList.length}{' '}
+              {isPt ? 'ativos liberados para análise' : 'assets unlocked for analysis'}
+            </span>
+          </div>
+
+          {onOpenPlans && (
+            <button
+              type="button"
+              onClick={onOpenPlans}
+              className="px-3 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {subscriptionTier === 'ouro'
+                ? isPt
+                  ? 'Gerenciar Plano Ouro'
+                  : 'Manage Gold Plan'
+                : isPt
+                ? 'Ver Planos (Bronze · Prata · Ouro)'
+                : 'View Plans (Bronze · Silver · Gold)'}
+            </button>
+          )}
+        </div>
+
         {/* Top Universe Selector Pills */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -934,17 +981,31 @@ export const SwingTradeMonitorView: React.FC<SwingTradeMonitorViewProps> = ({
                                 </td>
 
                                 <td className="py-2.5 px-3.5 text-right">
-                                  <button
-                                    onClick={() => onSelectStock(stock.symbol)}
-                                    className={`px-3 py-1 rounded-lg text-xs font-semibold font-mono transition-all inline-flex items-center gap-1.5 ${
-                                      isSelected
-                                        ? 'bg-emerald-500 text-slate-950 font-bold'
-                                        : 'bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 border border-slate-700'
-                                    }`}
-                                  >
-                                    <BarChart2 className="w-3.5 h-3.5" />
-                                    <span>{isSelected ? (isPt ? 'Em Análise' : 'Inspecting') : (isPt ? 'Analisar' : 'Inspect')}</span>
-                                  </button>
+                                  {isSymbolUnlocked(stock.symbol, subscriptionTier) ? (
+                                    <button
+                                      onClick={() => onSelectStock(stock.symbol)}
+                                      className={`px-3 py-1 rounded-lg text-xs font-semibold font-mono transition-all inline-flex items-center gap-1.5 ${
+                                        isSelected
+                                          ? 'bg-emerald-500 text-slate-950 font-bold'
+                                          : 'bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 border border-slate-700'
+                                      }`}
+                                    >
+                                      <BarChart2 className="w-3.5 h-3.5" />
+                                      <span>{isSelected ? (isPt ? 'Em Análise' : 'Inspecting') : (isPt ? 'Analisar' : 'Inspect')}</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      onClick={() => onSelectStock(stock.symbol)}
+                                      className="px-3 py-1 rounded-lg text-xs font-semibold font-mono transition-colors inline-flex items-center gap-1.5 bg-slate-900 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap cursor-pointer"
+                                    >
+                                      <Lock className="w-3 h-3" />
+                                      <span>
+                                        {isPt
+                                          ? SUBSCRIPTION_PLANS[getRequiredTierForSymbol(stock.symbol)].namePt
+                                          : SUBSCRIPTION_PLANS[getRequiredTierForSymbol(stock.symbol)].nameEn}
+                                      </span>
+                                    </button>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -1112,18 +1173,32 @@ export const SwingTradeMonitorView: React.FC<SwingTradeMonitorViewProps> = ({
 
                         {/* Select action */}
                         <td className="py-3 px-3.5 text-right">
-                          <button
-                            onClick={() => onSelectStock(stock.symbol)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-all inline-flex items-center gap-1.5 ${
-                              isSelected
-                                ? 'bg-emerald-500 text-slate-950 font-bold'
-                                : 'bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 border border-slate-700'
-                            }`}
-                          >
-                            <BarChart2 className="w-3.5 h-3.5" />
-                            <span>{isSelected ? (isPt ? 'Em Análise' : 'Inspecting') : (isPt ? 'Analisar' : 'Inspect')}</span>
-                            {!isSelected && <ArrowRight className="w-3 h-3" />}
-                          </button>
+                          {isSymbolUnlocked(stock.symbol, subscriptionTier) ? (
+                            <button
+                              onClick={() => onSelectStock(stock.symbol)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-all inline-flex items-center gap-1.5 ${
+                                isSelected
+                                  ? 'bg-emerald-500 text-slate-950 font-bold'
+                                  : 'bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 border border-slate-700'
+                              }`}
+                            >
+                              <BarChart2 className="w-3.5 h-3.5" />
+                              <span>{isSelected ? (isPt ? 'Em Análise' : 'Inspecting') : (isPt ? 'Analisar' : 'Inspect')}</span>
+                              {!isSelected && <ArrowRight className="w-3 h-3" />}
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => onSelectStock(stock.symbol)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold font-mono transition-colors inline-flex items-center gap-1.5 bg-slate-900 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap cursor-pointer"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>
+                                {isPt
+                                  ? SUBSCRIPTION_PLANS[getRequiredTierForSymbol(stock.symbol)].namePt
+                                  : SUBSCRIPTION_PLANS[getRequiredTierForSymbol(stock.symbol)].nameEn}
+                              </span>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );

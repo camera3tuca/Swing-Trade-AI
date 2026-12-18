@@ -24,7 +24,16 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Globe,
+  Lock,
+  Crown,
 } from 'lucide-react';
+import {
+  SubscriptionTierId,
+  SUBSCRIPTION_PLANS,
+  isSymbolUnlocked,
+  getRequiredTierForSymbol,
+  getUnlockedAssetCount,
+} from '../config/subscriptions';
 import { ScienceBitLogo } from './ScienceBitLogo';
 import { AssetLogo } from './AssetLogo';
 import {
@@ -43,6 +52,8 @@ interface SwingTradeSelectorProps {
   onSelectSymbol: (symbol: string) => void;
   isOpen: boolean;
   onClose: () => void;
+  subscriptionTier?: SubscriptionTierId;
+  onOpenPlans?: () => void;
 }
 
 const STORAGE_KEY = 'user_swing_trade_watchlist_us_v2';
@@ -53,9 +64,12 @@ export const SwingTradeSelector: React.FC<SwingTradeSelectorProps> = ({
   onSelectSymbol,
   isOpen,
   onClose,
+  subscriptionTier = 'free',
+  onOpenPlans,
 }) => {
   const { t, language } = useLanguage();
   const isPt = language === 'pt';
+  const activePlan = SUBSCRIPTION_PLANS[subscriptionTier];
   const [stocksList, setStocksList] = useState<USSwingStock[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -258,11 +272,29 @@ export const SwingTradeSelector: React.FC<SwingTradeSelectorProps> = ({
                 <span className="font-semibold">ScienceBit</span>
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {isPt
-                ? `Ações americanas (S&P 500, Nasdaq 100, ETFs e ADRs na NYSE/NASDAQ) ordenadas pelas maiores quedas do dia. Total: ${stocksList.length} ativos.`
-                : `US Equities (S&P 500, Nasdaq 100, ETFs & US-listed ADRs on NYSE/NASDAQ) sorted by daily drops. Total: ${stocksList.length} assets.`}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 mt-1">
+              <span>
+                {isPt
+                  ? `Liberados no plano ${activePlan.namePt}: `
+                  : `Unlocked on ${activePlan.nameEn} plan: `}
+                <strong className="font-mono tabular-nums text-emerald-300">
+                  {getUnlockedAssetCount(subscriptionTier, stocksList.length)} / {stocksList.length}
+                </strong>
+              </span>
+              {subscriptionTier !== 'ouro' && onOpenPlans && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={onOpenPlans}
+                    className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-semibold underline cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>{isPt ? 'Aumentar limite' : 'Upgrade limit'}</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -442,6 +474,8 @@ export const SwingTradeSelector: React.FC<SwingTradeSelectorProps> = ({
                 const q = quotesMap[stock.symbol];
                 const changePct = q ? q.changePercent : 0;
                 const isDrop = changePct < 0;
+                const unlocked = isSymbolUnlocked(stock.symbol, subscriptionTier);
+                const reqTier = getRequiredTierForSymbol(stock.symbol);
 
                 return (
                   <div
@@ -451,7 +485,9 @@ export const SwingTradeSelector: React.FC<SwingTradeSelectorProps> = ({
                       onClose();
                     }}
                     className={`p-3 rounded-xl border cursor-pointer transition-all flex flex-col justify-between group ${
-                      isSelected
+                      !unlocked
+                        ? 'bg-slate-950/40 hover:bg-slate-900/80 border-slate-800/60 hover:border-amber-500/50 opacity-80'
+                        : isSelected
                         ? 'bg-emerald-500/15 border-emerald-500/60 shadow-md shadow-emerald-500/10'
                         : isDrop
                         ? 'bg-slate-950/90 hover:bg-slate-800 border-rose-950/70 hover:border-rose-700/60'
@@ -467,11 +503,16 @@ export const SwingTradeSelector: React.FC<SwingTradeSelectorProps> = ({
                         <span className="font-black font-mono text-base text-white group-hover:text-emerald-400 transition-colors truncate">
                           {stock.symbol}
                         </span>
-                        {isSelected && (
+                        {!unlocked ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono text-amber-300 shrink-0">
+                            <Lock className="w-3 h-3" />
+                            <span>{isPt ? SUBSCRIPTION_PLANS[reqTier].namePt : SUBSCRIPTION_PLANS[reqTier].nameEn}</span>
+                          </span>
+                        ) : isSelected ? (
                           <span className="px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 font-bold text-[9px] font-mono shrink-0">
                             ATIVO
                           </span>
-                        )}
+                        ) : null}
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">

@@ -14,6 +14,8 @@ import {
   Play,
   Sparkles,
   BookOpen,
+  Crown,
+  Lock,
 } from 'lucide-react';
 import { AppLogo } from './AppLogo';
 import { ScienceBitLogo } from './ScienceBitLogo';
@@ -22,6 +24,11 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { LanguageSelector } from './LanguageSelector';
 import { searchSymbolsSafe } from '../utils/marketApiClient';
 import { US_SWING_TRADE_STOCKS } from '../data/usSwingTradeStocks';
+import {
+  SubscriptionTierId,
+  SUBSCRIPTION_PLANS,
+  isSymbolUnlocked,
+} from '../config/subscriptions';
 
 interface NavbarProps {
   currentSymbol: string;
@@ -33,6 +40,8 @@ interface NavbarProps {
   onOpenSwingModal: () => void;
   onOpenPlayGuide?: () => void;
   onOpenTraderGuide?: () => void;
+  onOpenPlans?: () => void;
+  subscriptionTier?: SubscriptionTierId;
   onRepeatTabTap?: (tab: 'swing-monitor' | 'chat') => void;
 }
 
@@ -68,9 +77,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   onRefresh,
   onOpenSwingModal,
   onOpenTraderGuide,
+  onOpenPlans,
+  subscriptionTier = 'free',
   onRepeatTabTap,
 }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isPt = language === 'pt';
+  const activePlan = SUBSCRIPTION_PLANS[subscriptionTier];
   const [searchInput, setSearchInput] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [suggestions, setSuggestions] = useState<any[]>([]);
@@ -200,6 +213,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Language Selector */}
             <LanguageSelector />
 
+            {/* Subscription Plans Button (Free 10 / Bronze 50 / Prata 150 / Ouro All) */}
+            {onOpenPlans && (
+              <button
+                type="button"
+                onClick={onOpenPlans}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title={isPt ? 'Planos de Assinatura (Bronze, Prata, Ouro)' : 'Subscription Plans (Bronze, Silver, Gold)'}
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>{isPt ? activePlan.namePt : activePlan.nameEn}</span>
+                <span className="hidden sm:inline font-mono tabular-nums text-[11px] text-amber-300">
+                  · {Number.isFinite(activePlan.assetLimit) ? activePlan.assetLimit : `${US_SWING_TRADE_STOCKS.length}+`}
+                </span>
+              </button>
+            )}
+
             {/* Didactic Trader Academy / How to Use Guide Button */}
             {onOpenTraderGuide && (
               <button
@@ -248,6 +277,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </span>
           {PRESET_TICKERS.map((tItem) => {
             const isSelected = currentSymbol === tItem.symbol;
+            const unlocked = isSymbolUnlocked(tItem.symbol, subscriptionTier);
             return (
               <button
                 key={tItem.symbol}
@@ -255,14 +285,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className={`px-2 py-1 rounded-md text-xs font-mono transition-all shrink-0 flex items-center gap-1.5 border ${
                   isSelected
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-sm shadow-emerald-500/20 font-bold'
-                    : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white'
+                    : unlocked
+                    ? 'bg-slate-900/80 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white'
+                    : 'bg-slate-900/40 text-slate-500 border-slate-800/70 hover:border-amber-500/40 hover:text-amber-200'
                 }`}
+                title={unlocked ? tItem.symbol : isPt ? 'Desbloqueie com assinatura' : 'Unlock with subscription'}
               >
                 <AssetLogo symbol={tItem.symbol} size={16} />
                 <span>{tItem.label}</span>
-                <span className="text-[9px] px-1 py-0.2 rounded bg-slate-950/60 text-slate-400 border border-slate-800">
-                  {tItem.country}
-                </span>
+                {!unlocked ? (
+                  <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+                ) : (
+                  <span className="text-[9px] px-1 py-0.2 rounded bg-slate-950/60 text-slate-400 border border-slate-800">
+                    {tItem.country}
+                  </span>
+                )}
               </button>
             );
           })}

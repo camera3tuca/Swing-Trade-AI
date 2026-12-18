@@ -3,6 +3,7 @@ import http from 'http';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 
@@ -766,6 +767,155 @@ Current asset context: ${JSON.stringify(context || {})}`;
     : `📈 **Quantitative Technical Diagnosis — ${sym} ($${price.toFixed(2)}):**\n\n• **14-Period RSI:** ${rsi.toFixed(1)} (${rsi <= 35 ? 'Oversold rebound zone' : 'Balanced momentum'})\n• **Key Support:** $${support.toFixed(2)} | **Resistance:** $${resistance.toFixed(2)}\n• **Actionable Setup:** Entry near **$${price.toFixed(2)}**, protective Stop Loss at **$${stopLoss.toFixed(2)}**, and Targets at **$${resistance.toFixed(2)}** and **$${target2.toFixed(2)}**.`;
 
   return res.json({ reply: fallbackReply });
+});
+
+// =========================================================================
+// Google Play Subscriptions V2 Verification Endpoint
+// Validates purchaseToken server-side using GOOGLE_PLAY_SERVICE_ACCOUNT_JSON
+// =========================================================================
+const ALLOWED_PLAY_PRODUCTS: Record<string, 'bronze' | 'prata' | 'ouro'> = {
+  swing_trade_bronze: 'bronze',
+  swing_trade_prata: 'prata',
+  swing_trade_ouro: 'ouro',
+};
+const ALLOWED_PACKAGE_NAME = 'com.sciencebit.swingtradeai';
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+async function getGooglePlayAccessToken(serviceAccountJson: string): Promise<string> {
+  const sa = JSON.parse(serviceAccountJson);
+  if (!sa?.client_email || !sa?.private_key) {
+    throw new Error('Invalid Google Play service account JSON');
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claimSet = base64UrlEncode(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/androidpublisher',
+      aud: 'https://oauth2.googleapis.com/token',
+      exp: now + 3600,
+      iat: now,
+    })
+  );
+  const unsignedToken = `${header}.${claimSet}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(unsignedToken);
+  signer.end();
+  const signature = base64UrlEncode(signer.sign(sa.private_key));
+  const assertion = `${unsignedToken}.${signature}`;
+
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+
+  if (!tokenRes.ok) {
+    throw new Error(`OAuth token exchange failed (${tokenRes.status})`);
+  }
+  const tokenData = (await tokenRes.json()) as { access_token?: string };
+  if (!tokenData.access_token) {
+    throw new Error('Missing access_token from Google OAuth');
+  }
+  return tokenData.access_token;
+}
+
+app.post('/api/billing/verify', async (req, res) => {
+  try {
+    const { productId, purchaseToken, packageName } = req.body || {};
+
+    if (typeof packageName !== 'string' || packageName !== ALLOWED_PACKAGE_NAME) {
+      return res.status(400).json({ verified: false, message: 'Invalid packageName.' });
+    }
+    if (typeof productId !== 'string' || !(productId in ALLOWED_PLAY_PRODUCTS)) {
+      return res.status(400).json({ verified: false, message: 'Invalid subscription productId.' });
+    }
+    if (typeof purchaseToken !== 'string' || !/^[A-Za-z0-9._-]{10,512}$/.test(purchaseToken)) {
+      return res.status(400).json({ verified: false, message: 'Invalid purchaseToken format.' });
+    }
+
+    const serviceAccountRaw = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON;
+    if (!serviceAccountRaw || !serviceAccountRaw.trim()) {
+      return res.status(200).json({
+        verified: false,
+        mode: 'unconfigured',
+        message:
+          'Configure GOOGLE_PLAY_SERVICE_ACCOUNT_JSON nas variáveis do servidor para ativar a validação automática na Google Play Developer API.',
+      });
+    }
+
+    const accessToken = await getGooglePlayAccessToken(serviceAccountRaw);
+    const verifyUrl = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${ALLOWED_PACKAGE_NAME}/purchases/subscriptionsv2/tokens/${encodeURIComponent(
+      purchaseToken
+    )}`;
+
+    const playRes = await fetch(verifyUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+
+    if (!playRes.ok) {
+      return res.status(403).json({
+        verified: false,
+        message: 'Assinatura não confirmada pela Google Play.',
+      });
+    }
+
+    const playData = (await playRes.json()) as {
+      subscriptionState?: string;
+      lineItems?: Array<{ productId?: string; expiryTime?: string }>;
+    };
+
+    const activeStates = new Set([
+      'SUBSCRIPTION_STATE_ACTIVE',
+      'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
+    ]);
+
+    const verifiedProductId = playData.lineItems?.[0]?.productId || '';
+    const verifiedTier = ALLOWED_PLAY_PRODUCTS[verifiedProductId];
+    const isActive = Boolean(
+      playData.subscriptionState &&
+        activeStates.has(playData.subscriptionState) &&
+        verifiedTier
+    );
+
+    if (!isActive) {
+      return res.status(200).json({
+        verified: false,
+        tier: 'free',
+        subscriptionState: playData.subscriptionState || 'UNKNOWN',
+        message: 'Assinatura expirada ou inativa.',
+      });
+    }
+
+    return res.status(200).json({
+      verified: true,
+      tier: verifiedTier,
+      productId: verifiedProductId,
+      subscriptionState: playData.subscriptionState,
+      expiryTime: playData.lineItems?.[0]?.expiryTime || null,
+    });
+  } catch (err) {
+    console.error('[Billing Verify Error]', err instanceof Error ? err.message : err);
+    return res.status(500).json({
+      verified: false,
+      message: 'Erro interno ao validar assinatura na Google Play.',
+    });
+  }
 });
 
 // Vite middleware in dev or static serve in prod

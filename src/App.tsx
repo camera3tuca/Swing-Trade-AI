@@ -16,6 +16,9 @@ import { GooglePlayPublishGuideModal } from './components/GooglePlayPublishGuide
 import { TraderGuideModal } from './components/TraderGuideModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { FloatingActionsAndReview } from './components/FloatingActionsAndReview';
+import { SubscriptionModal } from './components/SubscriptionModal';
+import { useSubscription } from './hooks/useSubscription';
+import { SubscriptionTierId, isSymbolUnlocked } from './config/subscriptions';
 import { StockData, CalculatedIndicators, AIAnalysisResult } from './types/stock';
 import { calculateAllIndicators } from './utils/indicators';
 import {
@@ -84,6 +87,13 @@ export default function App() {
     return false;
   });
   const [isGuideModalOpen, setIsGuideModalOpen] = useState<boolean>(false);
+  const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = useState<boolean>(false);
+  const [lockedSymbolPrompt, setLockedSymbolPrompt] = useState<{
+    symbol: string;
+    requiredTier: SubscriptionTierId;
+  } | null>(null);
+
+  const subscription = useSubscription(triggerToast);
   const [showDidacticBanner, setShowDidacticBanner] = useState<boolean>(() => {
     try {
       return localStorage.getItem('hide_didactic_banner') !== 'true';
@@ -264,9 +274,11 @@ export default function App() {
           setTopDayLosers(stocks);
           if (!hasAutoSelectedTopLoser.current) {
             hasAutoSelectedTopLoser.current = true;
-            const biggestDrop = stocks[0];
-            if (biggestDrop && biggestDrop.symbol) {
-              setCurrentSymbol(biggestDrop.symbol);
+            const firstUnlocked = stocks.find(
+              (s: any) => s?.symbol && isSymbolUnlocked(s.symbol, subscription.tier)
+            );
+            if (firstUnlocked && firstUnlocked.symbol) {
+              setCurrentSymbol(firstUnlocked.symbol);
             }
           }
         }
@@ -415,12 +427,21 @@ export default function App() {
   }, [currentSymbol, timeframe, interval]);
 
   const handleSelectSymbol = (sym: string) => {
-    setCurrentSymbol(sym);
+    const cleanSym = sym.trim().toUpperCase();
+    const access = subscription.checkSymbolAccess(cleanSym);
+    if (!access.unlocked) {
+      setLockedSymbolPrompt({ symbol: cleanSym, requiredTier: access.requiredTier });
+      setIsSubscriptionModalOpen(true);
+      return;
+    }
+
+    setLockedSymbolPrompt(null);
+    setCurrentSymbol(cleanSym);
     setIsTerminalExpanded(true);
     triggerToast(
       language === 'pt'
-        ? `📊 Ativo selecionado: ${sym} — Indicadores carregados`
-        : `📊 Active symbol: ${sym} — Indicators loaded`
+        ? `📊 Ativo selecionado: ${cleanSym} — Indicadores carregados`
+        : `📊 Active symbol: ${cleanSym} — Indicators loaded`
     );
     if (activeTab === 'swing-monitor' && terminalRef.current) {
       terminalRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -475,6 +496,11 @@ export default function App() {
         onOpenSwingModal={() => setIsSwingModalOpen(true)}
         onOpenPlayGuide={() => setIsPlayGuideOpen(true)}
         onOpenTraderGuide={() => setIsGuideModalOpen(true)}
+        onOpenPlans={() => {
+          setLockedSymbolPrompt(null);
+          setIsSubscriptionModalOpen(true);
+        }}
+        subscriptionTier={subscription.tier}
         onRepeatTabTap={handleRepeatTabTap}
       />
 
@@ -910,6 +936,11 @@ export default function App() {
               currentSymbol={currentSymbol}
               onSelectStock={handleSelectSymbol}
               onOpenRiskDisclaimer={() => setIsRiskModalOpen(true)}
+              subscriptionTier={subscription.tier}
+              onOpenPlans={() => {
+                setLockedSymbolPrompt(null);
+                setIsSubscriptionModalOpen(true);
+              }}
             />
           </div>
         )}
@@ -1053,6 +1084,30 @@ export default function App() {
         }}
         isOpen={isSwingModalOpen}
         onClose={() => setIsSwingModalOpen(false)}
+        subscriptionTier={subscription.tier}
+        onOpenPlans={() => {
+          setIsSwingModalOpen(false);
+          setLockedSymbolPrompt(null);
+          setIsSubscriptionModalOpen(true);
+        }}
+      />
+
+      {/* Subscription Plans Modal (Free 10 / Bronze 50 / Prata 150 / Ouro All) */}
+      <SubscriptionModal
+        isOpen={isSubscriptionModalOpen}
+        onClose={() => {
+          setIsSubscriptionModalOpen(false);
+          setLockedSymbolPrompt(null);
+        }}
+        currentTier={subscription.tier}
+        lockedSymbol={lockedSymbolPrompt?.symbol || null}
+        requiredTierForSymbol={lockedSymbolPrompt?.requiredTier || null}
+        localizedPrices={subscription.localizedPrices}
+        isBusy={subscription.isBusy}
+        isPreviewMode={subscription.isPreviewMode}
+        statusMessage={subscription.statusMessage}
+        onSelectTier={subscription.subscribeToTier}
+        onRestorePurchases={subscription.restorePurchases}
       />
 
       {/* Risk Disclaimer Modal */}
